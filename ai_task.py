@@ -31,3 +31,18 @@ def parse_task(text):
         return {"title": str(data["title"]), "due_date": due, "priority": priority}
     except (anthropic.AnthropicError, ValueError, KeyError, TypeError):
         return plain(text)   # still save what the user typed
+
+def answer_question(question, tasks):
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        return "AI is not set up yet."
+    today = datetime.now(IST).strftime("%A, %Y-%m-%d")
+    try:
+        client = anthropic.Anthropic(timeout=15, max_retries=1)
+        reply = client.messages.create(
+            model="claude-haiku-5-5", max_tokens=1000,
+            system=f"Today is {today}. Answer briefly in plain text, "
+                   f"using only these tasks: {json.dumps(tasks)}",
+            messages=[{"role": "user", "content": question}])
+        return "".join(b.text for b in reply.content if b.type == "text")
+    except anthropic.AnthropicError:
+        return "Couldn't answer right now. Try again."

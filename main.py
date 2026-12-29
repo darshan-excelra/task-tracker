@@ -5,6 +5,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 import sqlite3
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+from ai_task import parse_task, answer_question
 
 
 app = FastAPI()
@@ -26,7 +27,9 @@ run("""CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY,
     title TEXT NOT NULL,
     done INTEGER NOT NULL,
-    owner TEXT)""")
+    owner TEXT,
+    due_date TEXT,
+    priority TEXT DEFAULT 'medium')""")
 
 run("""CREATE TABLE IF NOT EXISTS users (
     username TEXT PRIMARY KEY,
@@ -40,6 +43,13 @@ if "owner" not in [c["name"] for c in columns]:
     run("ALTER TABLE tasks ADD COLUMN owner TEXT")
     run("""UPDATE tasks SET owner =
         (SELECT username FROM users WHERE role = 'admin' LIMIT 1)""")
+
+columns, _ = run("PRAGMA table_info(tasks)")
+names = [c["name"] for c in columns]
+if "due_date" not in names:
+    run("ALTER TABLE tasks ADD COLUMN due_date TEXT")
+if "priority" not in names:
+    run("ALTER TABLE tasks ADD COLUMN priority TEXT DEFAULT 'medium'")
 
 security = HTTPBasic()
 
@@ -84,13 +94,17 @@ def about():
 
 @app.post("/tasks", status_code=201)
 def add_task(task: TaskIn, user=Depends(current_user)):
-    _, new_id = run("INSERT INTO tasks (title, done, owner) VALUES (?, ?, ?)",
-                    (task.title, task.done, user["username"]))
-    return {"id": new_id, "title": task.title, "done": task.done}
+    parsed = parse_task(task.title)
+    _, new_id = run(
+        "INSERT INTO tasks (title, done, owner, due_date, priority) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (parsed["title"], task.done, user["username"],
+         parsed["due_date"], parsed["priority"]))
+    return {"id": new_id, "done": task.done, **parsed}
 
 @app.get("/tasks")
 def list_tasks(user=Depends(current_user)):
-    rows, _ = run("SELECT id, title, done FROM tasks WHERE owner = ?",
+    rows, _ = run("SELECT id, title, done, due_date, priority FROM tasks WHERE owner = ?",
                   (user["username"],))
     return rows
 
@@ -130,3 +144,12 @@ def login(user: UserIn):
 @app.get("/app")
 def web_page():
     return FileResponse("index.html")
+
+class Question(BaseModel):
+    text: str
+
+@app.post("/ask")
+def ask(q: Question, user=Depends(current_user)):
+    tasks, _ = run("SELECT title, done, due_date, priority "
+                   "FROM tasks WHERE owner = ?", (user["username"],))
+    return {"answer": answer_question(q.text, tasks)}
