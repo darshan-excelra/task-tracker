@@ -25,13 +25,21 @@ def run(sql, values=()):
 run("""CREATE TABLE IF NOT EXISTS tasks (
     id INTEGER PRIMARY KEY,
     title TEXT NOT NULL,
-    done INTEGER NOT NULL)""")
+    done INTEGER NOT NULL,
+    owner TEXT)""")
 
 run("""CREATE TABLE IF NOT EXISTS users (
     username TEXT PRIMARY KEY,
     salt TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL)""")
+
+# Upgrade an older database: add the owner column, give old tasks to an admin
+columns, _ = run("PRAGMA table_info(tasks)")
+if "owner" not in [c["name"] for c in columns]:
+    run("ALTER TABLE tasks ADD COLUMN owner TEXT")
+    run("""UPDATE tasks SET owner =
+        (SELECT username FROM users WHERE role = 'admin' LIMIT 1)""")
 
 security = HTTPBasic()
 
@@ -66,11 +74,6 @@ def current_user(login: HTTPBasicCredentials = Depends(security)):
                             headers={"WWW-Authenticate": "Basic"})
     return user
 
-def admin_only(user=Depends(current_user)):
-    if user["role"] != "admin":
-        raise HTTPException(403, "Admins only")
-    return user
-
 @app.get("/")
 def home():
     return {"message": "Task tracker is running"}
@@ -79,37 +82,40 @@ def home():
 def about():
     return {"message": "DARSHAN"}
 
-@app.post("/tasks", status_code=201, dependencies=[Depends(current_user)])
-def add_task(task: TaskIn):
-    _, new_id = run("INSERT INTO tasks (title, done) VALUES (?, ?)",
-                    (task.title, task.done))
+@app.post("/tasks", status_code=201)
+def add_task(task: TaskIn, user=Depends(current_user)):
+    _, new_id = run("INSERT INTO tasks (title, done, owner) VALUES (?, ?, ?)",
+                    (task.title, task.done, user["username"]))
     return {"id": new_id, "title": task.title, "done": task.done}
 
-@app.get("/tasks", dependencies=[Depends(current_user)])
-def list_tasks():
-    rows, _ = run("SELECT * FROM tasks")
+@app.get("/tasks")
+def list_tasks(user=Depends(current_user)):
+    rows, _ = run("SELECT id, title, done FROM tasks WHERE owner = ?",
+                  (user["username"],))
     return rows
 
 @app.get("/tasks/count")
-def count_tasks():
-    rows, _ = run("SELECT COUNT(*) AS count FROM tasks")
+def count_tasks(user=Depends(current_user)):
+    rows, _ = run("SELECT COUNT(*) AS count FROM tasks WHERE owner = ?",
+                  (user["username"],))
     return rows[0]
 
-def check_exists(task_id):
-    rows, _ = run("SELECT id FROM tasks WHERE id = ?", (task_id,))
-    if not rows:
+def check_access(task_id, user, admin_allowed=False):
+    rows, _ = run("SELECT owner FROM tasks WHERE id = ?", (task_id,))
+    is_admin = admin_allowed and user["role"] == "admin"
+    if not rows or (rows[0]["owner"] != user["username"] and not is_admin):
         raise HTTPException(status_code=404, detail="Task not found")
 
-@app.put("/tasks/{task_id}", dependencies=[Depends(current_user)])
-def update_task(task_id: int, task: TaskIn):
-    check_exists(task_id)
+@app.put("/tasks/{task_id}")
+def update_task(task_id: int, task: TaskIn, user=Depends(current_user)):
+    check_access(task_id, user)
     run("UPDATE tasks SET title = ?, done = ? WHERE id = ?",
         (task.title, task.done, task_id))
     return {"id": task_id, "title": task.title, "done": task.done}
 
-@app.delete("/tasks/{task_id}", dependencies=[Depends(admin_only)])
-def delete_task(task_id: int):
-    check_exists(task_id)
+@app.delete("/tasks/{task_id}")
+def delete_task(task_id: int, user=Depends(current_user)):
+    check_access(task_id, user, admin_allowed=True)
     run("DELETE FROM tasks WHERE id = ?", (task_id,))
     return {"message": "Task deleted"}
 
