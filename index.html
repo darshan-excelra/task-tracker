@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Task Tracker</title>
+<h1>Task Tracker</h1>
+
+<input id="user" placeholder="Username">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="load()">Show tasks</button>
+<hr>
+<input id="title" placeholder="New task">
+<button onclick="addTask()">Add</button>
+<p id="msg"></p>
+<ul id="list"></ul>
+
+<script>
+const $ = id => document.getElementById(id);
+
+async function api(path, method = "GET", body) {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      "Authorization": "Basic " + btoa($("user").value + ":" + $("pass").value),
+      "Content-Type": "application/json"
+    },
+    body: body && JSON.stringify(body)
+  });
+  const data = await res.json();
+  $("msg").textContent = res.ok ? "" : data.detail;
+  return res.ok ? data : null;
+}
+
+async function load() {
+  const tasks = await api("/tasks");
+  $("list").replaceChildren();
+  for (const t of tasks || []) {
+    const li = document.createElement("li");
+    li.textContent = t.title + (t.done ? " (done) " : " ");
+    const done = document.createElement("button");
+    done.textContent = "Done";
+    done.onclick = async () => {
+      if (await api("/tasks/" + t.id, "PUT", {title: t.title, done: true})) load();
+    };
+    const del = document.createElement("button");
+    del.textContent = "Delete";
+    del.onclick = async () => {
+      if (await api("/tasks/" + t.id, "DELETE")) load();
+    };
+    li.append(done, del);
+    $("list").append(li);
+  }
+}
+
+async function addTask() {
+  if (await api("/tasks", "POST", {title: $("title").value})) {
+    $("title").value = "";
+    load();
+  }
+}
+</script>
