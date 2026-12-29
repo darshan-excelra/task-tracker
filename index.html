@@ -1,59 +1,166 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Task Tracker</title>
-<h1>Task Tracker</h1>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#1d2b53; --paper:#fff; --desk:#e6ecf5; --line:#c9d4e8; --mark:#ffd84d; --red:#b3261e }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--desk); color:var(--ink); font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif }
+  main { max-width:620px; margin:40px auto; background:var(--paper); border:2px solid var(--ink); box-shadow:8px 8px 0 var(--ink) }
+  header { background:var(--mark); padding:20px 24px; border-bottom:2px solid var(--ink) }
+  h1 { margin:0; font-size:2.2rem; font-weight:800; line-height:1.1 }
+  header p { margin:4px 0 0 }
+  form { display:flex; flex-wrap:wrap; gap:8px; padding:16px 24px; border-bottom:1px solid var(--line) }
+  input { flex:1 1 140px; min-width:0; font:inherit; color:var(--ink); padding:9px 12px; border:2px solid var(--line) }
+  button { font:inherit; font-weight:600; cursor:pointer; padding:8px 16px; border:2px solid var(--ink); background:var(--ink); color:#fff }
+  button.plain { background:#fff; color:var(--ink) }
+  button.danger { background:#fff; color:var(--red); border-color:var(--red) }
+  input:focus-visible, button:focus-visible { outline:3px solid var(--mark); outline-offset:2px }
+  #msg { margin:0; padding:10px 24px; color:var(--red) }
+  #msg:empty { display:none }
+  ul { list-style:none; margin:0; padding:0 }
+  li { display:flex; align-items:center; gap:8px; padding:12px 24px; border-bottom:1px solid var(--line) }
+  li span { flex:1; overflow-wrap:anywhere }
+  li.done span { text-decoration:line-through; opacity:.55 }
+  #summary { padding:14px 24px; margin:0 }
+  @media (max-width:660px) { main { margin:12px } }
+  body { background:var(--desk) radial-gradient(#b7c4de 1.5px, transparent 1.5px) 0 0/22px 22px; min-height:100vh }
+  header { display:flex; align-items:center; justify-content:space-between; gap:16px }
+  header svg { width:110px; flex:none }
+  progress { display:block; width:calc(100% - 48px); height:14px; margin:16px 24px 0; appearance:none; border:2px solid var(--ink); background:#fff }
+  progress::-webkit-progress-bar { background:#fff }
+  progress::-webkit-progress-value { background:#2fa36b; transition:width .4s }
+  progress::-moz-progress-bar { background:#2fa36b }
+  progress[hidden] { display:none }
+  li::before { content:""; flex:none; width:14px; height:14px; border:2px solid var(--ink); border-radius:50% }
+  li.done::before { background:#2fa36b }
+  /* 3D effects */
+  body { perspective:1200px }
+  main { border-radius:14px; box-shadow:1px 1px 0 var(--ink),3px 3px 0 var(--ink),5px 5px 0 var(--ink),7px 7px 0 var(--ink),9px 9px 0 var(--ink),24px 30px 40px #1d2b5355; transition:transform .2s }
+  header { border-radius:12px 12px 0 0; background:linear-gradient(160deg,#ffe98a,#ffc929) }
+  h1 { text-shadow:1px 1px 0 #fff,3px 3px 0 #d99f00 }
+  header svg { filter:drop-shadow(8px 10px 5px #1d2b5355); animation:float 3s ease-in-out infinite }
+  @keyframes float { 50% { transform:translateY(-8px) rotateY(18deg) } }
+  input { border-radius:8px; box-shadow:inset 0 3px 6px #1d2b5322 }
+  button { border-radius:8px; box-shadow:0 5px 0 #0a1026; transition:transform .1s,box-shadow .1s }
+  button.plain { box-shadow:0 5px 0 var(--ink) }
+  button.danger { box-shadow:0 5px 0 var(--red) }
+  button:active { transform:translateY(5px); box-shadow:0 0 0 transparent }
+  li { margin:12px 16px; padding:12px; border:2px solid var(--line); border-radius:10px; background:#fff; box-shadow:0 5px 0 var(--line); transition:transform .15s }
+  li:hover { transform:translateY(-3px) }
+  li::before { box-shadow:inset -3px -3px 5px #1d2b5344 }
+  @media (prefers-reduced-motion:reduce) { header svg { animation:none } * { transition:none !important } }
+</style>
 
-<input id="user" placeholder="Username">
-<input id="pass" type="password" placeholder="Password">
-<button onclick="load()">Show tasks</button>
-<hr>
-<input id="title" placeholder="New task">
-<button onclick="addTask()">Add</button>
-<p id="msg"></p>
-<ul id="list"></ul>
+<main>
+  <header>
+    <div>
+    <h1>Task Tracker</h1>
+    <p>Write it down, get it done.</p>
+    </div>
+    <svg viewBox="0 0 120 120" aria-hidden="true" stroke="#1d2b53" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="22" y="18" width="72" height="92" rx="8" fill="#fff"/>
+      <rect x="42" y="9" width="32" height="18" rx="5" fill="#7aa2ff"/>
+      <path d="M34 48l6 6 10-12M34 70l6 6 10-12" fill="none" stroke="#2fa36b"/>
+      <path d="M60 49h22M60 71h22M36 93h46" fill="none"/>
+      <path d="M92 74l16 16-24 24-18 4 4-18z" fill="#ff8a65"/>
+    </svg>
+  </header>
+
+  <form id="login">
+    <input id="user" placeholder="Username" aria-label="Username" autocomplete="username" required>
+    <input id="pass" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+    <button>Show tasks</button>
+  </form>
+
+  <form id="add">
+    <input id="title" placeholder="What needs doing?" aria-label="New task" required>
+    <button>Add task</button>
+  </form>
+
+  <progress id="bar" max="1" value="0" aria-label="Tasks done" hidden></progress>
+  <p id="msg" role="alert"></p>
+  <ul id="list"></ul>
+  <p id="summary">Log in to see your tasks.</p>
+</main>
 
 <script>
 const $ = id => document.getElementById(id);
 
 async function api(path, method = "GET", body) {
-  const res = await fetch(path, {
-    method,
-    headers: {
-      "Authorization": "Basic " + btoa($("user").value + ":" + $("pass").value),
-      "Content-Type": "application/json"
-    },
-    body: body && JSON.stringify(body)
-  });
-  const data = await res.json();
-  $("msg").textContent = res.ok ? "" : data.detail;
-  return res.ok ? data : null;
+  $("msg").textContent = "";
+  try {
+    const bytes = new TextEncoder().encode($("user").value + ":" + $("pass").value);
+    const res = await fetch(path, {
+      method,
+      headers: {
+        "Authorization": "Basic " + btoa(String.fromCharCode(...bytes)),
+        "Content-Type": "application/json"
+      },
+      body: body && JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (res.ok) return data;
+    $("msg").textContent = typeof data.detail === "string" ? data.detail : "Check what you typed.";
+  } catch {
+    $("msg").textContent = "Couldn't reach the server. Wait a moment and try again.";
+  }
+  return null;
+}
+
+function button(label, style, action) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.className = style;
+  b.onclick = async () => { if (await action()) load(); };
+  return b;
 }
 
 async function load() {
   const tasks = await api("/tasks");
-  $("list").replaceChildren();
-  for (const t of tasks || []) {
+  if (!tasks) return;
+  $("list").replaceChildren(...tasks.map(t => {
     const li = document.createElement("li");
-    li.textContent = t.title + (t.done ? " (done) " : " ");
-    const done = document.createElement("button");
-    done.textContent = "Done";
-    done.onclick = async () => {
-      if (await api("/tasks/" + t.id, "PUT", {title: t.title, done: true})) load();
-    };
-    const del = document.createElement("button");
-    del.textContent = "Delete";
-    del.onclick = async () => {
-      if (await api("/tasks/" + t.id, "DELETE")) load();
-    };
-    li.append(done, del);
-    $("list").append(li);
-  }
+    const text = document.createElement("span");
+    text.textContent = t.title;
+    if (t.done) li.className = "done";
+    li.append(
+      text,
+      button(t.done ? "Undo" : "Done", "plain",
+        () => api("/tasks/" + t.id, "PUT", { title: t.title, done: !t.done })),
+      button("Delete", "danger", () => api("/tasks/" + t.id, "DELETE"))
+    );
+    return li;
+  }));
+  const done = tasks.filter(t => t.done).length;
+  $("bar").hidden = !tasks.length;
+  $("bar").max = tasks.length || 1;
+  $("bar").value = done;
+  $("summary").textContent = tasks.length
+    ? `${done} of ${tasks.length} done`
+    : "No tasks yet. Add your first one above.";
 }
 
-async function addTask() {
-  if (await api("/tasks", "POST", {title: $("title").value})) {
+$("login").onsubmit = e => { e.preventDefault(); load(); };
+
+$("add").onsubmit = async e => {
+  e.preventDefault();
+  const title = $("title").value.trim();
+  if (title && await api("/tasks", "POST", { title })) {
     $("title").value = "";
     load();
   }
+};
+
+// Tilt the card toward the mouse (desktop only)
+const card = document.querySelector("main");
+if (matchMedia("(pointer:fine) and (prefers-reduced-motion:no-preference)").matches) {
+  document.onmousemove = e => {
+    const x = e.clientX / innerWidth - 0.5, y = e.clientY / innerHeight - 0.5;
+    card.style.transform = `rotateY(${x * 6}deg) rotateX(${-y * 4}deg)`;
+  };
 }
 </script>
+</html>
